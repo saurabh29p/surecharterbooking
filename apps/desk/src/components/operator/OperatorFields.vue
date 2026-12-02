@@ -12,6 +12,10 @@ export interface OperatorForm {
   cin: string;
   gstin: string;
   address: string;
+  city: string;
+  state: string;
+  dgcaListValidUntil: string;
+  dgcaListCheckedOn: string;
   bases: string[];
   website: string;
   safetyDisclosureUrl: string;
@@ -72,6 +76,46 @@ const gstinCheck = (v: string) => {
         class="form-control"
         style="max-width: 220px"
       />
+    </div>
+
+    <div class="d-flex gap-2 flex-wrap">
+      <div class="mb-3" style="flex: 1 1 160px">
+        <label class="form-label" for="dgca-valid"
+          >Valid until, per DGCA list
+          <span class="text-secondary fw-normal">(optional)</span></label
+        >
+        <input id="dgca-valid" v-model="form.dgcaListValidUntil" type="date" class="form-control" />
+      </div>
+      <div class="mb-3" style="flex: 1 1 160px">
+        <label class="form-label" for="dgca-listed"
+          >DGCA list date <span class="text-secondary fw-normal">(optional)</span></label
+        >
+        <input id="dgca-listed" v-model="form.dgcaListCheckedOn" type="date" class="form-control" />
+      </div>
+    </div>
+    <p class="text-secondary small mt-n2">
+      For your reference only. Quoting uses the NSOP copy you upload and verify below.
+    </p>
+
+    <div class="d-flex gap-2 flex-wrap">
+      <div style="flex: 1 1 160px">
+        <SjField
+          v-model="form.city"
+          label="Office city"
+          optional
+          :maxlength="80"
+          :server-error="errors.city"
+        />
+      </div>
+      <div style="flex: 1 1 140px">
+        <SjField
+          v-model="form.state"
+          label="State"
+          optional
+          :maxlength="60"
+          :server-error="errors.state"
+        />
+      </div>
     </div>
 
     <div class="mb-3">

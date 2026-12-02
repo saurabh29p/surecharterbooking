@@ -45,6 +45,11 @@ export class OperatorsController {
     return this.ops.list(q);
   }
 
+  @Get('operators/cities')
+  cities() {
+    return this.ops.cities();
+  }
+
   @Post('operators')
   create(
     @Body(new ZodPipe(CreateOperatorBody)) body: CreateOperatorInput,

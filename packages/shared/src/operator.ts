@@ -45,6 +45,32 @@ export const CATEGORY_LABELS: Record<AircraftCategory, string> = {
   HELICOPTER_TWIN: 'Helicopter (twin engine)',
 };
 
+/** Broad aircraft groups for filtering lists: helicopter, jet or turboprop. */
+export type AircraftKind = 'HELICOPTER' | 'JET' | 'TURBOPROP';
+export const AIRCRAFT_KIND_LABELS: Record<AircraftKind, string> = {
+  HELICOPTER: 'Any helicopter',
+  JET: 'Any jet',
+  TURBOPROP: 'Any turboprop',
+};
+export const AIRCRAFT_KIND_CATEGORIES: Record<AircraftKind, AircraftCategory[]> = {
+  HELICOPTER: ['HELICOPTER_SINGLE', 'HELICOPTER_TWIN'],
+  JET: ['LIGHT', 'MIDSIZE', 'SUPER_MIDSIZE', 'HEAVY'],
+  TURBOPROP: ['TURBOPROP'],
+};
+
+/**
+ * Where you are with a not-yet-verified operator (prospect). Only a working note for you:
+ * it never makes an operator quotable, which still needs verification.
+ */
+export type OutreachStage = 'NOT_CONTACTED' | 'CONTACTED' | 'INTERESTED' | 'NOT_INTERESTED';
+export const OUTREACH_LABELS: Record<OutreachStage, string> = {
+  NOT_CONTACTED: 'Not contacted',
+  CONTACTED: 'Contacted',
+  INTERESTED: 'Interested',
+  NOT_INTERESTED: 'Not interested',
+};
+export const OUTREACH_STAGES = Object.keys(OUTREACH_LABELS) as OutreachStage[];
+
 /** Helicopters can land at a venue or helipad and are priced per flying hour. */
 export const isHelicopter = (c: AircraftCategory | null | undefined): boolean =>
   c === 'HELICOPTER_SINGLE' || c === 'HELICOPTER_TWIN';

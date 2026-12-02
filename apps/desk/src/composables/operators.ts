@@ -4,6 +4,7 @@ import type {
   Expiry,
   OperatorDocKind,
   OperatorStatus,
+  OutreachStage,
 } from '@shubhjets/shared';
 import { CATEGORY_LABELS, formatDate } from '@shubhjets/shared';
 
@@ -20,6 +21,13 @@ export interface OperatorListItem {
   weddingsDone: number;
   avgReplyHours: number | null;
   dgcaRank: number | null;
+  city: string | null;
+  state: string | null;
+  dgcaListValidUntil: string | null;
+  outreach: OutreachStage;
+  lastContactedOn: string | null;
+  aircraftCount: number;
+  seatsTotal: number;
 }
 
 export interface OperatorDocument {
@@ -58,6 +66,12 @@ export interface OperatorDetail {
   cin: string | null;
   gstin: string | null;
   address: string | null;
+  city: string | null;
+  state: string | null;
+  dgcaListValidUntil: string | null;
+  dgcaListCheckedOn: string | null;
+  outreach: OutreachStage;
+  lastContactedOn: string | null;
   nsopNo: string | null;
   nsopIssuedOn: string | null;
   website: string | null;

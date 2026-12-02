@@ -289,4 +289,52 @@ describe('CSV import and export', () => {
       expect(col('commission_inr')).toBe('20000.00');
     });
   });
+
+  describe('operators from the DGCA list', () => {
+    const header =
+      'legal_name,nsop_no,aircraft,contacts,source_link,city,state,address,nsop_valid_until,dgca_list_checked_on,notes';
+    const row = (valid: string, listed: string) =>
+      `Operator Q Heli Pvt Ltd,#99/2026,A109S||twin helicopter|6;A109S||twin helicopter|6;A109S||twin helicopter|6;Bell 407||helicopter|6,Office|+91 11 23456789|ops@operator-q.example.test,https://dgca.example.test/ns-oper.pdf,New Delhi,Delhi,"Plot 1, Example Road",${valid},${listed},Helicopters`;
+
+    it('keeps city, address, listed validity and every unregistered aircraft', async () => {
+      const csv = `${header}\r\n${row('15.10.2030', '31.10.2026')}\r\n`;
+      const res = (await commit('operators', csv).expect(200)).body;
+      expect(res.added).toBe(1);
+      const op = (await authed(t.http().get(`/api/operators/${res.addedIds[0]}`)).expect(200)).body;
+      expect(op).toMatchObject({
+        status: 'FOUND',
+        city: 'New Delhi',
+        state: 'Delhi',
+        address: 'Plot 1, Example Road',
+        dgcaListValidUntil: '2030-10-15',
+        dgcaListCheckedOn: '2026-10-31',
+        outreach: 'NOT_CONTACTED',
+        notes: 'Helicopters',
+      });
+      expect(op.aircraft).toHaveLength(4);
+      expect(op.aircraft.every((a: { registration: null }) => a.registration === null)).toBe(true);
+
+      // Same file again, merged: no extra aircraft.
+      const again = (await commit('operators', csv, { '2': 'merge' }).expect(200)).body;
+      expect(again.merged).toBe(1);
+      const same = (await authed(t.http().get(`/api/operators/${res.addedIds[0]}`))).body;
+      expect(same.aircraft).toHaveLength(4);
+    });
+
+    it('a newer DGCA list updates the listed validity, an older one does not', async () => {
+      const first = `${header}\r\n${row('15.10.2030', '31.10.2026')}\r\n`;
+      const id = (await commit('operators', first).expect(200)).body.addedIds[0];
+      const older = `${header}\r\n${row('01.01.2029', '31.08.2026')}\r\n`;
+      await commit('operators', older, { '2': 'merge' }).expect(200);
+      expect((await authed(t.http().get(`/api/operators/${id}`))).body.dgcaListValidUntil).toBe(
+        '2030-10-15',
+      );
+      const newer = `${header}\r\n${row('15.10.2031', '30.11.2026')}\r\n`;
+      await commit('operators', newer, { '2': 'merge' }).expect(200);
+      expect((await authed(t.http().get(`/api/operators/${id}`))).body).toMatchObject({
+        dgcaListValidUntil: '2031-10-15',
+        dgcaListCheckedOn: '2026-11-30',
+      });
+    });
+  });
 });

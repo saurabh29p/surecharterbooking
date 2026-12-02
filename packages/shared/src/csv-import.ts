@@ -145,6 +145,54 @@ export const IMPORT_COLUMNS: Record<ImportKind, ImportColumn[]> = {
       aliases: ['source', 'found at', 'link', 'reference'],
       help: 'Where you found them',
     },
+    {
+      key: 'city',
+      label: 'City',
+      required: false,
+      aliases: ['town', 'office city', 'location'],
+      help: 'Office city, e.g. New Delhi',
+    },
+    {
+      key: 'state',
+      label: 'State',
+      required: false,
+      aliases: ['state name', 'province'],
+      help: '',
+    },
+    {
+      key: 'address',
+      label: 'Address',
+      required: false,
+      aliases: ['office address', 'registered address', 'communication address'],
+      help: '',
+    },
+    {
+      key: 'nsop_valid_until',
+      label: 'NSOP valid until (DGCA list)',
+      required: false,
+      aliases: [
+        'valid upto',
+        'valid until',
+        'permit valid until',
+        'valid till',
+        'nsop valid until',
+      ],
+      help: 'As printed in the DGCA list, e.g. 15.10.2030 or 2030-10-15',
+    },
+    {
+      key: 'dgca_list_checked_on',
+      label: 'DGCA list date',
+      required: false,
+      aliases: ['dgca list date', 'list date', 'checked on', 'as on'],
+      help: 'Date of the DGCA list you copied this from',
+    },
+    {
+      key: 'notes',
+      label: 'Notes',
+      required: false,
+      aliases: ['note', 'remarks', 'comments'],
+      help: '',
+    },
   ],
 };
 
@@ -172,6 +220,12 @@ export const TEMPLATE_EXAMPLES: Record<ImportKind, Record<string, string>> = {
     website: 'https://operator-z.example.test',
     safety_disclosure_url: 'https://operator-z.example.test/safety',
     source_link: 'https://directory.example.test/operator-z',
+    city: 'New Delhi',
+    state: 'Delhi',
+    address: 'Plot 9, Example Road, New Delhi 110001',
+    nsop_valid_until: '2030-10-15',
+    dgca_list_checked_on: '2026-10-31',
+    notes: 'Helicopters and a midsize jet',
   },
 };
 
