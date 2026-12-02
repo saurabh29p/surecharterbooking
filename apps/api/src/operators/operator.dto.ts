@@ -1,4 +1,4 @@
-import { AIRCRAFT_CATEGORIES, checkCin } from '@shubhjets/shared';
+import { AIRCRAFT_CATEGORIES, OUTREACH_STAGES, checkCin } from '@shubhjets/shared';
 import { z } from 'zod';
 import {
   BankDetailsInput,
@@ -39,6 +39,14 @@ const OperatorFields = z.object({
   cancellationSchedule: optionalSchedule,
   notes: optionalText(4000),
   address: optionalText(500),
+  city: optionalText(80),
+  state: optionalText(60),
+  dgcaListValidUntil: optionalDate,
+  dgcaListCheckedOn: optionalDate,
+  outreach: z
+    .enum(OUTREACH_STAGES as [string, ...string[]], { message: 'Choose a stage' })
+    .optional(),
+  lastContactedOn: optionalDate,
   /** Home airports (where its aircraft are based), e.g. ["DEL", "UDR"]. */
   bases: z.array(iata).max(20).optional(),
   /** Object = set, null = remove, absent = keep. */
@@ -100,6 +108,9 @@ export const ListQuery = z.object({
     .pipe(z.array(z.enum(['FOUND', 'VERIFIED', 'EXPIRING_SOON', 'BLOCKED'])).optional()),
   base: iata.optional(),
   category: z.enum(AIRCRAFT_CATEGORIES as [string, ...string[]]).optional(),
+  kind: z.enum(['HELICOPTER', 'JET', 'TURBOPROP']).optional(),
+  city: z.string().trim().max(80).optional(),
+  outreach: z.enum(OUTREACH_STAGES as [string, ...string[]]).optional(),
   minSeats: z.coerce.number().int().min(1).max(40).optional(),
   q: z.string().trim().max(80).optional(),
 });

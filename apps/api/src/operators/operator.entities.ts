@@ -4,6 +4,7 @@ import type {
   CancellationSchedule,
   OperatorDocKind,
   OperatorStatus,
+  OutreachStage,
 } from '@shubhjets/shared';
 import {
   Column,
@@ -24,6 +25,16 @@ export class Operator {
   @Column('text', { nullable: true }) cin!: string | null;
   @Column('text', { nullable: true }) gstin!: string | null;
   @Column('text', { nullable: true }) address!: string | null;
+  /** Office city and state (e.g. from the DGCA list); where aircraft are based is in bases. */
+  @Column('text', { nullable: true }) city!: string | null;
+  @Column('text', { nullable: true }) state!: string | null;
+  /** Permit validity as printed in DGCA's public list. Information only: quoting uses nsopExpiresOn. */
+  @Column('date', { name: 'dgca_list_valid_until', nullable: true }) dgcaListValidUntil!:
+    string | null;
+  @Column('date', { name: 'dgca_list_checked_on', nullable: true }) dgcaListCheckedOn!:
+    string | null;
+  @Column('text', { default: 'NOT_CONTACTED' }) outreach!: OutreachStage;
+  @Column('date', { name: 'last_contacted_on', nullable: true }) lastContactedOn!: string | null;
   @Column('text', { name: 'nsop_no', nullable: true }) nsopNo!: string | null;
   @Column('date', { name: 'nsop_issued_on', nullable: true }) nsopIssuedOn!: string | null;
   /** Mirrors the current verified NSOP document's expiry. */

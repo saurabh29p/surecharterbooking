@@ -3,12 +3,15 @@ import {
   AIRCRAFT_CATEGORIES,
   CATEGORY_LABELS,
   DOC_KIND_LABELS,
+  OUTREACH_LABELS,
+  OUTREACH_STAGES,
   daysBetween,
   formatDate,
   formatDateTime,
   toIstDate,
   type BankDetails,
   type OperatorDocKind,
+  type OutreachStage,
 } from '@shubhjets/shared';
 import { computed, onMounted, reactive, ref } from 'vue';
 import AgreementCard from '../../components/AgreementCard.vue';
@@ -279,6 +282,19 @@ async function saveDetails() {
   }
 }
 
+// ---------- Outreach (prospects) ----------
+async function setOutreach(stage: OutreachStage) {
+  if (!op.value || op.value.outreach === stage) return;
+  const json: Record<string, unknown> = { outreach: stage };
+  // Any answer means you spoke to them: remember when.
+  if (stage !== 'NOT_CONTACTED') json.lastContactedOn = today;
+  await act(
+    'outreach',
+    () => api<OperatorDetail>(`/operators/${id}`, { method: 'PATCH', json }),
+    `Marked ${OUTREACH_LABELS[stage].toLowerCase()}`,
+  );
+}
+
 // ---------- Bank details ----------
 const bankForm = ref(newProfileForm());
 const bankOpen = ref(false);
@@ -335,6 +351,39 @@ async function saveBank() {
             : `✗ Can't be quoted: ${op.quotable.reason}`
         }}
       </div>
+
+      <!-- Outreach: only while not verified -->
+      <section v-if="!isVerified" class="card mb-3" aria-labelledby="out-h">
+        <div class="card-body">
+          <h2 id="out-h" class="h3">Outreach</h2>
+          <div class="d-flex gap-2 flex-wrap mb-2" role="group" aria-label="Outreach stage">
+            <button
+              v-for="s in OUTREACH_STAGES"
+              :key="s"
+              type="button"
+              class="sj-chip"
+              :class="{ 'is-active': op.outreach === s }"
+              :aria-pressed="op.outreach === s"
+              :disabled="busy === 'outreach'"
+              @click="setOutreach(s)"
+            >
+              {{ OUTREACH_LABELS[s] }}
+            </button>
+          </div>
+          <div class="small text-secondary">
+            <template v-if="op.lastContactedOn"
+              >Last contacted {{ formatDate(op.lastContactedOn) }}.
+            </template>
+            Not a partner until the agreement is signed and you verify them.
+          </div>
+          <div v-if="op.dgcaListValidUntil" class="small mt-1">
+            DGCA list: NSOP valid until {{ formatDate(op.dgcaListValidUntil)
+            }}<template v-if="op.dgcaListCheckedOn">
+              (list of {{ formatDate(op.dgcaListCheckedOn) }})</template
+            >
+          </div>
+        </div>
+      </section>
 
       <!-- Verification checklist -->
       <section class="card mb-3" aria-labelledby="check-h">
@@ -572,6 +621,18 @@ async function saveBank() {
           <dl v-else class="sj-dl mb-0">
             <dt>NSOP permit no.</dt>
             <dd>{{ op.nsopNo || '—' }}</dd>
+            <dt>Office</dt>
+            <dd>
+              {{ [op.city, op.state].filter(Boolean).join(', ') || '—' }}
+              <div v-if="op.address" class="small text-secondary sj-pre">{{ op.address }}</div>
+            </dd>
+            <dt>NSOP valid until (DGCA list)</dt>
+            <dd>
+              {{ op.dgcaListValidUntil ? formatDate(op.dgcaListValidUntil) : '—'
+              }}<template v-if="op.dgcaListCheckedOn">
+                (list of {{ formatDate(op.dgcaListCheckedOn) }})</template
+              >
+            </dd>
             <dt>Bases</dt>
             <dd>{{ op.bases.map(airportLabel).join(', ') || '—' }}</dd>
             <dt>CIN / GSTIN</dt>

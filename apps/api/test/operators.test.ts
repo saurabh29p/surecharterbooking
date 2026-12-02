@@ -306,4 +306,69 @@ describe('operators', () => {
       expect(JSON.stringify(audit)).not.toContain('999900001111');
     });
   });
+
+  describe('prospects (city, DGCA list validity, outreach)', () => {
+    async function prospect(legalName: string, city: string, aircraft: object[]) {
+      const { body } = await api
+        .create({ legalName, city, state: 'Somewhere', dgcaListValidUntil: '2030-10-15' })
+        .expect(201);
+      for (const a of aircraft)
+        await authed(t.http().post(`/api/operators/${body.id}/aircraft`))
+          .send(a)
+          .expect(201);
+      return body.id as string;
+    }
+
+    it('stores city, listed validity and outreach without making anyone quotable', async () => {
+      const id = await prospect('Operator H Heli Pvt Ltd', 'Udaipur', [
+        { type: 'Bell 407', category: 'HELICOPTER_SINGLE', seats: 6 },
+        { type: 'AW139', category: 'HELICOPTER_TWIN', seats: 12 },
+      ]);
+      const got = (await api.get(id).expect(200)).body;
+      expect(got).toMatchObject({
+        city: 'Udaipur',
+        dgcaListValidUntil: '2030-10-15',
+        outreach: 'NOT_CONTACTED',
+        lastContactedOn: null,
+        status: 'FOUND',
+      });
+      expect(got.quotable.ok).toBe(false);
+
+      const after = (
+        await api.patch(id, { outreach: 'INTERESTED', lastContactedOn: '2026-11-16' }).expect(200)
+      ).body;
+      expect(after).toMatchObject({ outreach: 'INTERESTED', lastContactedOn: '2026-11-16' });
+      expect(after.status).toBe('FOUND');
+      await api.patch(id, { outreach: 'MAYBE' }).expect(400);
+
+      const [row] = (await api.list().expect(200)).body;
+      expect(row).toMatchObject({ city: 'Udaipur', aircraftCount: 2, seatsTotal: 18 });
+    });
+
+    it('filters by aircraft kind, city (any case) and outreach, and lists cities', async () => {
+      await prospect('Operator H Heli Pvt Ltd', 'Udaipur', [
+        { type: 'Bell 407', category: 'HELICOPTER_SINGLE', seats: 6 },
+      ]);
+      const jet = await prospect('Operator J Jets Pvt Ltd', 'New Delhi', [
+        { type: 'Citation XLS', category: 'MIDSIZE', seats: 8 },
+      ]);
+      await api.patch(jet, { outreach: 'CONTACTED' }).expect(200);
+      const names = async (q: string) =>
+        (await api.list(q).expect(200)).body.map((o: { legalName: string }) => o.legalName);
+
+      expect(await names('?kind=HELICOPTER')).toEqual(['Operator H Heli Pvt Ltd']);
+      expect(await names('?kind=JET')).toEqual(['Operator J Jets Pvt Ltd']);
+      expect(await names('?kind=TURBOPROP')).toEqual([]);
+      expect(await names('?city=new%20delhi')).toEqual(['Operator J Jets Pvt Ltd']);
+      expect(await names('?q=udaip')).toEqual(['Operator H Heli Pvt Ltd']);
+      expect(await names('?outreach=CONTACTED')).toEqual(['Operator J Jets Pvt Ltd']);
+      await api.list('?kind=BALLOON').expect(400);
+
+      const cities = (await authed(t.http().get('/api/operators/cities')).expect(200)).body;
+      expect(cities).toEqual([
+        { city: 'New Delhi', n: 1 },
+        { city: 'Udaipur', n: 1 },
+      ]);
+    });
+  });
 });

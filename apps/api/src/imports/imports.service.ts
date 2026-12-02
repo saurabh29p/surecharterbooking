@@ -82,7 +82,22 @@ const OPERATOR_FIELD_KEYS: Record<string, string> = {
   website: 'website',
   safetyDisclosureUrl: 'safety_disclosure_url',
   sourceLink: 'source_link',
+  city: 'city',
+  state: 'state',
+  address: 'address',
+  dgcaListValidUntil: 'nsop_valid_until',
+  dgcaListCheckedOn: 'dgca_list_checked_on',
+  notes: 'notes',
 };
+
+/** "15.10.2030", "15/10/2030", "15-10-2030" (as DGCA prints) or "2030-10-15" → "2030-10-15". */
+export function importDate(v: string | undefined): string | undefined {
+  const s = (v ?? '').trim();
+  if (!s) return undefined;
+  const dmy = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(s);
+  if (dmy) return `${dmy[3]}-${dmy[2]!.padStart(2, '0')}-${dmy[1]!.padStart(2, '0')}`;
+  return s;
+}
 
 const label = (kind: ImportKind, key: string) =>
   IMPORT_COLUMNS[kind].find((c) => c.key === key)?.label ?? key;
@@ -276,6 +291,12 @@ export class ImportsService {
       website: v.website,
       safetyDisclosureUrl: v.safety_disclosure_url,
       sourceLink: v.source_link,
+      city: v.city,
+      state: v.state,
+      address: v.address,
+      dgcaListValidUntil: importDate(v.nsop_valid_until),
+      dgcaListCheckedOn: importDate(v.dgca_list_checked_on),
+      notes: v.notes,
       bases: bases.filter((b) => known.has(b)),
     });
     if (!res.success) this.issues('operators', OPERATOR_FIELD_KEYS, res.error, problems);
@@ -463,6 +484,13 @@ export class ImportsService {
         website: row.op.website ?? null,
         safetyDisclosureUrl: row.op.safetyDisclosureUrl ?? null,
         sourceLink: row.op.sourceLink ?? null,
+        address: row.op.address ?? null,
+        city: row.op.city ?? null,
+        state: row.op.state ?? null,
+        dgcaListValidUntil: row.op.dgcaListValidUntil ?? null,
+        dgcaListCheckedOn: row.op.dgcaListCheckedOn ?? null,
+        outreach: 'NOT_CONTACTED',
+        lastContactedOn: null,
         // Imported operators are never verified: you check their documents first (rule 1).
         status: 'FOUND',
         blockKind: null,
@@ -482,7 +510,7 @@ export class ImportsService {
         dgcaRankCheckedOn: null,
         dgcaRankSource: null,
         cancellationTerms: null,
-        notes: null,
+        notes: row.op.notes ?? null,
         createdBy: userId,
       }),
     );
@@ -503,14 +531,25 @@ export class ImportsService {
         .insert(newBases.map((airportIata) => ({ operatorId: id, airportIata })));
 
     const fleet = await m.getRepository(Aircraft).find({ where: { operatorId: id } });
+    // Aircraft without a registration match by type + category and count: a row listing three
+    // "A109S" adds three, and importing the same file again adds none.
+    const unregKey = (type: string, category: string) => `${type.toLowerCase()}|${category}`;
+    const have = new Map<string, number>();
+    for (const f of fleet)
+      if (!f.registration) {
+        const k = unregKey(f.type, f.category);
+        have.set(k, (have.get(k) ?? 0) + 1);
+      }
+    const seen = new Map<string, number>();
     for (const a of row.aircraft) {
-      const exists = fleet.some((f) =>
-        a.registration
-          ? f.registration === a.registration
-          : !f.registration &&
-            f.type.toLowerCase() === a.type.toLowerCase() &&
-            f.category === a.category,
-      );
+      let exists: boolean;
+      if (a.registration) exists = fleet.some((f) => f.registration === a.registration);
+      else {
+        const k = unregKey(a.type, a.category);
+        const n = (seen.get(k) ?? 0) + 1;
+        seen.set(k, n);
+        exists = n <= (have.get(k) ?? 0);
+      }
       if (exists) continue;
       await m.getRepository(Aircraft).save(
         m.getRepository(Aircraft).create({
@@ -548,8 +587,28 @@ export class ImportsService {
   private async mergeOperator(m: EntityManager, id: string, row: OperatorRow): Promise<string> {
     const repo = m.getRepository(Operator);
     const op = await repo.findOneByOrFail({ id });
-    for (const k of ['brand', 'nsopNo', 'website', 'safetyDisclosureUrl', 'sourceLink'] as const) {
+    for (const k of [
+      'brand',
+      'nsopNo',
+      'website',
+      'safetyDisclosureUrl',
+      'sourceLink',
+      'address',
+      'city',
+      'state',
+      'notes',
+    ] as const) {
       if (!op[k] && row.op[k]) op[k] = row.op[k] ?? null;
+    }
+    // A newer DGCA list replaces the listed validity; an older one never does.
+    const listed = row.op.dgcaListCheckedOn ?? null;
+    if (
+      row.op.dgcaListValidUntil &&
+      (!op.dgcaListValidUntil ||
+        (listed && (!op.dgcaListCheckedOn || listed > op.dgcaListCheckedOn)))
+    ) {
+      op.dgcaListValidUntil = row.op.dgcaListValidUntil;
+      op.dgcaListCheckedOn = listed ?? op.dgcaListCheckedOn;
     }
     await repo.save(op);
     await this.addOperatorExtras(m, id, row);

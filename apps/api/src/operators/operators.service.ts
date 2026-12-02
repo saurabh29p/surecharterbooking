@@ -17,6 +17,9 @@ import {
   type Expiry,
   type IsoDate,
   type OperatorStatus,
+  type OutreachStage,
+  AIRCRAFT_KIND_CATEGORIES,
+  type AircraftKind,
 } from '@shubhjets/shared';
 import { IsNull, QueryFailedError, type DataSource, type EntityManager } from 'typeorm';
 import { AuditService } from '../audit/audit.service.js';
@@ -68,6 +71,14 @@ export interface OperatorListItem {
   weddingsDone: number;
   avgReplyHours: number | null;
   dgcaRank: number | null;
+  city: string | null;
+  state: string | null;
+  /** Permit validity as printed in DGCA's list (information only). */
+  dgcaListValidUntil: string | null;
+  outreach: OutreachStage;
+  lastContactedOn: string | null;
+  aircraftCount: number;
+  seatsTotal: number;
 }
 
 const PLAIN_FIELDS = [
@@ -79,6 +90,11 @@ const PLAIN_FIELDS = [
   'nsopIssuedOn',
   'website',
   'address',
+  'city',
+  'state',
+  'dgcaListValidUntil',
+  'dgcaListCheckedOn',
+  'lastContactedOn',
   'safetyDisclosureUrl',
   'sourceLink',
   'dgcaRank',
@@ -172,21 +188,28 @@ export class OperatorsService {
       where.push(
         `EXISTS (SELECT 1 FROM operator_base b WHERE b.operator_id = o.id AND b.airport_iata = ${p(f.base)})`,
       );
-    if (f.category || f.minSeats) {
+    if (f.outreach) where.push(`o.outreach = ${p(f.outreach)}`);
+    if (f.city) where.push(`lower(o.city) = lower(${p(f.city)})`);
+    if (f.category || f.kind || f.minSeats) {
       const conds = ['a.operator_id = o.id', 'a.deleted_at IS NULL'];
       if (f.category) conds.push(`a.category = ${p(f.category)}`);
+      if (f.kind)
+        conds.push(`a.category = ANY(${p(AIRCRAFT_KIND_CATEGORIES[f.kind as AircraftKind])})`);
       if (f.minSeats) conds.push(`a.seats >= ${p(f.minSeats)}`);
       where.push(`EXISTS (SELECT 1 FROM aircraft a WHERE ${conds.join(' AND ')})`);
     }
     if (f.q) {
       const like = p(`%${f.q.replace(/[%_\\]/g, '\\$&')}%`);
       where.push(
-        `(o.legal_name ILIKE ${like} OR o.brand ILIKE ${like} OR o.nsop_no ILIKE ${like})`,
+        `(o.legal_name ILIKE ${like} OR o.brand ILIKE ${like} OR o.nsop_no ILIKE ${like} OR o.city ILIKE ${like})`,
       );
     }
     const rows: Record<string, unknown>[] = await this.ds.query(
       `SELECT o.id, o.legal_name, o.brand, o.status, o.blocked_reason, o.dgca_rank, o.verified_at,
               o.nsop_expires_on, o.insurance_expires_on,
+              o.city, o.state, o.dgca_list_valid_until, o.outreach, o.last_contacted_on,
+              (SELECT count(*)::int FROM aircraft a WHERE a.operator_id = o.id AND a.deleted_at IS NULL) AS aircraft_count,
+              (SELECT coalesce(sum(seats), 0)::int FROM aircraft a WHERE a.operator_id = o.id AND a.deleted_at IS NULL) AS seats_total,
               coalesce((SELECT array_agg(b.airport_iata::text ORDER BY b.airport_iata) FROM operator_base b WHERE b.operator_id = o.id), '{}') AS bases,
               coalesce((SELECT json_object_agg(x.category, x.n) FROM (
                   SELECT category, count(*)::int AS n FROM aircraft a WHERE a.operator_id = o.id AND a.deleted_at IS NULL GROUP BY category) x), '{}') AS fleet,
@@ -238,8 +261,24 @@ export class OperatorsService {
         weddingsDone: r.weddings_done as number,
         avgReplyHours: (r.avg_reply_hours as number | null) ?? null,
         dgcaRank: (r.dgca_rank as number | null) ?? null,
+        city: (r.city as string | null) ?? null,
+        state: (r.state as string | null) ?? null,
+        dgcaListValidUntil: (r.dgca_list_valid_until as string | null) ?? null,
+        outreach: r.outreach as OutreachStage,
+        lastContactedOn: (r.last_contacted_on as string | null) ?? null,
+        aircraftCount: r.aircraft_count as number,
+        seatsTotal: r.seats_total as number,
       };
     });
+  }
+
+  /** Office cities that have operators, for the list filter: [{ city, n }] most first. */
+  async cities(): Promise<{ city: string; n: number }[]> {
+    return this.ds.query(
+      `SELECT min(city) AS city, count(*)::int AS n FROM operator
+        WHERE deleted_at IS NULL AND city IS NOT NULL AND city <> ''
+        GROUP BY lower(city) ORDER BY n DESC, min(city)`,
+    );
   }
 
   async get(id: string) {
@@ -272,6 +311,12 @@ export class OperatorsService {
       nsopIssuedOn: op.nsopIssuedOn,
       website: op.website,
       address: op.address,
+      city: op.city,
+      state: op.state,
+      dgcaListValidUntil: op.dgcaListValidUntil,
+      dgcaListCheckedOn: op.dgcaListCheckedOn,
+      outreach: op.outreach,
+      lastContactedOn: op.lastContactedOn,
       safetyDisclosureUrl: op.safetyDisclosureUrl,
       sourceLink: op.sourceLink,
       dgcaRank: op.dgcaRank,
@@ -359,6 +404,7 @@ export class OperatorsService {
         });
         for (const f of PLAIN_FIELDS)
           (op as unknown as Record<string, unknown>)[f] = input[f] ?? null;
+        op.outreach = (input.outreach as OutreachStage | undefined) ?? 'NOT_CONTACTED';
         this.applyBank(op, input.bankDetails);
         const saved = await repo.save(op);
         await this.setBases(m, saved.id, input.bases);
@@ -379,6 +425,7 @@ export class OperatorsService {
           if (f === 'legalName' && !v) continue;
           (op as unknown as Record<string, unknown>)[f] = v;
         }
+        if (input.outreach) op.outreach = input.outreach as OutreachStage;
         this.applyBank(op, input.bankDetails);
         await m.getRepository(Operator).save(op);
         await this.setBases(m, id, input.bases);

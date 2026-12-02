@@ -17,7 +17,7 @@ describe('CSV templates', () => {
     expect(end).toBe('');
     const ops = templateCsv('operators').split('\r\n');
     expect(ops[0]).toBe(
-      'legal_name,brand,nsop_no,bases,aircraft,contacts,website,safety_disclosure_url,source_link',
+      'legal_name,brand,nsop_no,bases,aircraft,contacts,website,safety_disclosure_url,source_link,city,state,address,nsop_valid_until,dgca_list_checked_on,notes',
     );
     expect(ops[1]).toContain('TEST-NSOP-099');
     expect(ops[1]).toContain('VT-ZZ9');

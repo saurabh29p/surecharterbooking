@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { AIRCRAFT_CATEGORIES, CATEGORY_LABELS } from '@shubhjets/shared';
+import {
+  AIRCRAFT_CATEGORIES,
+  AIRCRAFT_KIND_LABELS,
+  CATEGORY_LABELS,
+  OUTREACH_LABELS,
+  OUTREACH_STAGES,
+  formatDate,
+  type AircraftKind,
+} from '@shubhjets/shared';
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { cachedApi } from '../../api/cache';
@@ -24,9 +32,26 @@ const STATUS_FILTERS = [
 
 const status = ref('');
 const base = ref('');
+/** A category ("MIDSIZE") or a whole kind ("kind:HELICOPTER"). */
 const category = ref('');
+const city = ref('');
+const outreach = ref('');
 const q = ref('');
 const items = ref<OperatorListItem[] | null>(null);
+const cities = ref<{ city: string; n: number }[]>([]);
+const KINDS = Object.keys(AIRCRAFT_KIND_LABELS) as AircraftKind[];
+const filtered = () =>
+  !!(status.value || base.value || category.value || city.value || outreach.value || q.value);
+
+async function loadCities() {
+  try {
+    await cachedApi<{ city: string; n: number }[]>('/operators/cities', (res) => {
+      cities.value = res;
+    });
+  } catch {
+    // The city filter just stays empty.
+  }
+}
 let seq = 0;
 
 async function load() {
@@ -34,7 +59,10 @@ async function load() {
   const params = new URLSearchParams();
   if (status.value) params.set('status', status.value);
   if (base.value) params.set('base', base.value);
-  if (category.value) params.set('category', category.value);
+  if (category.value.startsWith('kind:')) params.set('kind', category.value.slice(5));
+  else if (category.value) params.set('category', category.value);
+  if (city.value) params.set('city', city.value);
+  if (outreach.value) params.set('outreach', outreach.value);
   if (q.value.trim()) params.set('q', q.value.trim());
   try {
     await cachedApi<OperatorListItem[]>(`/operators?${params}`, (res) => {
@@ -46,8 +74,11 @@ async function load() {
   }
 }
 
-onMounted(load);
-watch([status, base, category], () => {
+onMounted(() => {
+  void load();
+  void loadCities();
+});
+watch([status, base, category, city, outreach], () => {
   items.value = null;
   void load();
 });
@@ -100,23 +131,44 @@ watch(q, () => {
       </select>
       <select v-model="category" class="form-select sj-filter" aria-label="Aircraft category">
         <option value="">Any aircraft</option>
-        <option v-for="c in AIRCRAFT_CATEGORIES" :key="c" :value="c">
-          {{ CATEGORY_LABELS[c] }}
+        <option v-for="k in KINDS" :key="k" :value="`kind:${k}`">
+          {{ AIRCRAFT_KIND_LABELS[k] }}
+        </option>
+        <optgroup label="Exact category">
+          <option v-for="c in AIRCRAFT_CATEGORIES" :key="c" :value="c">
+            {{ CATEGORY_LABELS[c] }}
+          </option>
+        </optgroup>
+      </select>
+      <select
+        v-if="cities.length"
+        v-model="city"
+        class="form-select sj-filter"
+        aria-label="Office city"
+      >
+        <option value="">Any city</option>
+        <option v-for="c in cities" :key="c.city" :value="c.city">{{ c.city }} ({{ c.n }})</option>
+      </select>
+      <select v-model="outreach" class="form-select sj-filter" aria-label="Outreach">
+        <option value="">Any outreach</option>
+        <option v-for="s in OUTREACH_STAGES" :key="s" :value="s">
+          {{ OUTREACH_LABELS[s] }}
         </option>
       </select>
     </div>
+    <p v-if="items && items.length" class="small text-secondary mb-2" aria-live="polite">
+      {{ items.length }} operator{{ items.length === 1 ? '' : 's' }} ·
+      {{ items.reduce((n, o) => n + o.aircraftCount, 0) }} aircraft ·
+      {{ items.reduce((n, o) => n + o.seatsTotal, 0) }} seats
+    </p>
 
     <SjSkeleton v-if="!items" :lines="4" height="5.5rem" />
     <div v-else-if="items.length === 0" class="card card-body text-center">
       <p class="mb-2">
-        {{
-          status || base || category || q
-            ? 'No operators match these filters.'
-            : 'No operators yet.'
-        }}
+        {{ filtered() ? 'No operators match these filters.' : 'No operators yet.' }}
       </p>
       <div>
-        <SjButton v-if="!(status || base || category || q)" @click="router.push('/operators/new')"
+        <SjButton v-if="!filtered()" @click="router.push('/operators/new')"
           >Add your first operator</SjButton
         >
       </div>
@@ -133,15 +185,24 @@ watch(q, () => {
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <span class="fw-bold">{{ o.brand || o.legalName }}</span>
               <StatusBadge :status="o.status" />
+              <span
+                v-if="o.status === 'FOUND' && o.outreach !== 'NOT_CONTACTED'"
+                class="sj-badge sj-badge--muted"
+                >{{ OUTREACH_LABELS[o.outreach] }}</span
+              >
             </div>
             <div class="text-secondary small mt-1">
               {{ fleetSummary(o.fleet)
-              }}<template v-if="o.bases.length">
+              }}<template v-if="o.seatsTotal"> · {{ o.seatsTotal }} seats</template
+              ><template v-if="o.bases.length">
                 · based {{ o.bases.map(airportLabel).join(', ') }}</template
-              >
+              ><template v-if="o.city"> · office {{ o.city }}</template>
             </div>
             <div v-if="o.status === 'BLOCKED' || o.status === 'FOUND'" class="small mt-1">
-              {{ o.statusReason }}
+              {{ o.statusReason
+              }}<template v-if="o.status === 'FOUND' && o.dgcaListValidUntil">
+                · DGCA list: NSOP valid until {{ formatDate(o.dgcaListValidUntil) }}</template
+              >
             </div>
             <div
               v-else-if="o.nearestExpiry && o.nearestExpiry.daysLeft <= 60"
